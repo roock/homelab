@@ -80,6 +80,9 @@ in
 
   programs.zsh.prezto = {
     enable = true;
+    terminal.autoTitle = true;
+    terminal.tabTitleFormat = "%n@%m: %s";
+    terminal.windowTitleFormat = "%n@%m: %s";
     pmodules = [
       #"age"
       "environment"
