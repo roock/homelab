@@ -11,7 +11,7 @@ NixOS servers running k3s, with ArgoCD for GitOps deployments and SOPS for secre
 
 ## Adding a server
 
-1. Copy `nix/servers/server1/` to `nix/servers/<hostname>/`.
+1. Copy `nix/servers/arwen/` to `nix/servers/<hostname>/`.
 2. On the machine, generate its hardware configuration:
 
    ```bash
@@ -24,7 +24,13 @@ NixOS servers running k3s, with ArgoCD for GitOps deployments and SOPS for secre
    imports = [ ./hardware-configuration.nix ];
    ```
 
-4. Check the flake and commit. Flakes only see git-tracked files, so `git add` the new files first.
+4. If the host installs unfree packages, allow them in its `configuration.nix`. This is per host: `nix/modules/common.nix` does not set it, and `roock`'s packages include the unfree `github-copilot-cli`.
+
+   ```nix
+   nixpkgs.config.allowUnfree = true;
+   ```
+
+5. Check the flake and commit. Flakes only see git-tracked files, so `git add` the new files first.
 
 ## Rebuilding a server
 
@@ -40,8 +46,8 @@ Run `nix flake check` from `nix/` to validate the flake before rebuilding.
 
 User environments are managed with [Home Manager](https://github.com/nix-community/home-manager), which is wired in as a NixOS module in `nix/flake.nix`.
 
-- `nix/home/<user>.nix` - the Home Manager config for a user (currently `roock`). It applies to every server that imports the user in `nix/modules/common.nix`.
-- Set `home-manager.users.<user>` in `nix/modules/common.nix` to point at that file.
+- `nix/home/<user>.nix` - the Home Manager config for a user (currently `roock`). It applies to every server, because `nix/modules/common.nix` already sets `home-manager.users.roock` to import it.
+- To add another user, set `home-manager.users.<user>` in `nix/modules/common.nix` to point at a new file in `nix/home/`.
 - Per-server user settings can go in `nix/servers/<hostname>/configuration.nix` under `home-manager.users.<user>`.
 - Home Manager follows the system `nixpkgs` input, and `useGlobalPkgs` is enabled, so user packages use the same nixpkgs as the system.
 - Changes apply with the normal rebuild command (see above). No separate `home-manager switch` is needed.

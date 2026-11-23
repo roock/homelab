@@ -2,83 +2,69 @@
 
 ## Project Overview
 
-This is a multi-server homelab repository managing NixOS systems running k3s (Kubernetes) clusters with ArgoCD for declarative GitOps deployments. Infrastructure and applications are defined as code, with secrets encrypted using SOPS.
+This is a multi-server homelab repository. Today it is primarily a NixOS flake (`nix/`) with per-host configs and a shared Home Manager user config. The Kubernetes side (k3s, ArgoCD, SOPS) is planned: `kubernetes/` and `docs/` currently contain only `.gitkeep` files, and no `.sops.yaml` exists yet. Don't assume those pieces are configured; check the files first.
 
 **Key technologies:**
-- **NixOS**: Declarative, reproducible system configuration for each server
-- **k3s**: Lightweight Kubernetes runtime on each NixOS server
-- **ArgoCD**: GitOps tool for deploying applications to k3s clusters
-- **SOPS**: Secret encryption with age/GPG for safe version control
-- **Lefthook**: Git hooks for pre-commit validation (yamllint, betterleaks)
+- **NixOS** (26.05) + **Home Manager** (release-26.05), defined in `nix/flake.nix`
+- **Lefthook**: Git hooks for pre-commit validation (betterleaks, `nix flake check`)
+- **k3s / ArgoCD / SOPS**: planned, not yet implemented
 
 ## Build, Test, and Lint Commands
 
-**Git hooks (via Lefthook) automatically run on commit:**
-- `yamllint`: Validates all YAML files in the repository
-- `betterleaks`: Scans for accidentally committed secrets before they reach the repo
-- Pre-commit hooks prevent commits with plain-text secrets or invalid YAML
+**Git hooks (`.lefthook.yaml`) run on commit:**
+- `betterleaks`: scans staged changes for secrets
+- `nix-flake-check`: runs `nix flake check` in `nix/` when files under `nix/` change
 
-**Manual validation commands:**
+There is no YAML linter or test suite configured.
+
+**Validation commands** (run from the repo root unless noted):
 ```bash
-# Run all pre-commit checks manually
-lefthook run pre-commit
-
-# Individual checks
-yamllint .                                    # Lint all YAML
-betterleaks scan                              # Scan for secrets
-sops -d kubernetes/secrets/app.sops.yaml     # Decrypt and view secrets
-nix flake check                               # Validate flake.nix
-kubectl --dry-run=client -f manifest.yaml    # Validate k8s manifest
-argocd app get app-name                       # Check ArgoCD application status
+lefthook run pre-commit                                   # All pre-commit checks
+cd nix && nix --extra-experimental-features 'nix-command flakes' flake check
+# Evaluate or build a single host without switching (replace <host>)
+nix build ./nix#nixosConfigurations.<host>.config.system.build.toplevel --no-link
+nix build ./nix#nixosConfigurations.<host>.config.system.build.nixos-rebuild --no-link
 ```
 
-**Before committing any changes:**
-- Ensure all secrets are encrypted with SOPS (`.sops.yaml` rules apply)
-- Never commit plain-text secrets; use SOPS encrypted files
-- Run `lefthook run pre-commit` locally to catch issues early
+Lefthook runs `nix flake check` in `nix/`, so use it for validation. There is no per-test command because the repo has no unit tests. To check one host, build its `toplevel` attribute as above.
+
+**Before committing:**
+- Git flakes only see tracked files: `git add` new files under `nix/` (intent-to-add with `git add -N` is enough) before building, or the build fails with "does not provide attribute".
+- Run `lefthook run pre-commit` before committing.
 
 ## Architecture Patterns
 
-### Expected Directory Structure
+### Actual Directory Structure
+
+- `nix/flake.nix`: inputs and `nixosConfigurations`. Hosts are discovered automatically from `nix/servers/<name>/` (any directory containing `configuration.nix`).
+- `nix/modules/common.nix`: settings applied to every host (users, locale, packages, SSH, Home Manager wiring).
+- `nix/home/roock.nix`: Home Manager config for user `roock` (shell, prezto, starship, vim, git).
+- `nix/servers/<host>/`: `configuration.nix` and `hardware-configuration.nix` per host (`arwen`, `tintifax`).
+- `kubernetes/`, `docs/`: placeholders for the planned k3s/ArgoCD/SOPS work.
+
+### Planned Kubernetes Layout (not yet implemented)
 
 ```
-.
-├── nix/                           # NixOS server configurations
-│   ├── flake.nix                 # Nix flake with all inputs and outputs
-│   ├── flake.lock                # Lock file (commit this)
-│   └── servers/
-│       ├── server1/              # Individual server configs
-│       │   ├── configuration.nix
-│       │   └── hardware-configuration.nix
-│       └── server2/
-│
-├── kubernetes/                    # k3s and ArgoCD configurations
-│   ├── clusters/                 # Per-cluster configs
-│   │   ├── main/
-│   │   │   ├── argocd-apps/     # ArgoCD Application definitions (GitOps)
-│   │   │   └── system/           # System namespace manifests
-│   │   └── backup/
-│   ├── applications/             # Shared application definitions
-│   └── secrets/                  # SOPS-encrypted secrets
-│       ├── .sops.yaml            # SOPS encryption rules
-│       └── *.sops.yaml           # Encrypted secret files
-│
-├── .lefthook.yaml               # Lefthook git hooks configuration
-├── .sops.yaml                   # SOPS encryption config (defines rules)
-└── docs/                        # Setup and operation documentation
+kubernetes/clusters/[cluster]/argocd-apps/    # ArgoCD Application definitions (GitOps)
+kubernetes/clusters/[cluster]/system/          # System namespace manifests
+kubernetes/clusters/[cluster]/applications/    # Application manifests
+kubernetes/secrets/                            # SOPS-encrypted secrets (.sops.yaml rules)
 ```
 
 ### Key Technologies
 
 **NixOS Configuration:**
-- Each server has a declarative configuration in `nix/servers/`
-- Use `flake.nix` to manage dependencies and outputs
-- Import shared modules for consistency across servers
+- Each server has a declarative configuration in `nix/servers/<host>/`; the hostname comes from the directory name
+- `nix/modules/common.nix` applies to all hosts and is imported by `nix/flake.nix`
+- Home Manager is a NixOS module: `home-manager.users.roock` is set in `common.nix`, so `nix/home/roock.nix` applies to every host
+- Per-host user settings go in that host's `configuration.nix`, not in `common.nix`
+- `nixpkgs.config.allowUnfree = true` must be set in each host's `configuration.nix` (`common.nix` does not set it), because `github-copilot-cli` is unfree and is installed for `roock`
+- `system.stateVersion` is `26.05` on all hosts; don't change it when adding hosts
 
-**k3s & Kubernetes:**
-- k3s runs on each NixOS server (configured via NixOS module)
-- Manifests are YAML in `kubernetes/` organized by cluster
-- All manifests are static YAML—no templating (rely on ArgoCD)
+**k3s & Kubernetes (planned):**
+- k3s is not yet configured on any host
+- Manifests will be static YAML in `kubernetes/` organized by cluster (no templating; rely on ArgoCD)
+
 
 **ArgoCD (GitOps):**
 - Application definitions in `kubernetes/clusters/[cluster]/argocd-apps/`
@@ -93,8 +79,8 @@ argocd app get app-name                       # Check ArgoCD application status
 - Never store unencrypted secrets in the repo
 
 **Lefthook Git Hooks:**
-- Prevents commits with unencrypted secrets (betterleaks scan)
-- Validates YAML syntax (yamllint)
+- Prevents commits with secrets (betterleaks scan)
+- Runs `nix flake check` when Nix files change
 - Ensures code quality before it reaches the repository
 
 ## Key Conventions
@@ -121,15 +107,13 @@ argocd app get app-name                       # Check ArgoCD application status
 
 ### NixOS Configuration
 
-- **Naming**: `configuration.nix` for system config, `hardware-configuration.nix` for hardware-specific settings
-- **Modules**: Extract reusable configuration into modules in `nix/modules/` or `nix/common/`
-- **Imports**: Use absolute paths from `flake.nix` for consistency
-- **Comments**: Document non-obvious configurations, especially k3s settings
-- **k3s integration**: Configure k3s via NixOS modules
-  ```nix
-  services.k3s.enable = true;
-  services.k3s.role = "server";  # or "agent" for worker nodes
-  ```
+- **Naming**: `configuration.nix` for system config, `hardware-configuration.nix` for hardware-specific settings (generated on the machine with `nixos-generate-config`)
+- **Modules**: Shared settings go in `nix/modules/common.nix`; add new shared modules there or as separate files in `nix/modules/`
+- **Imports**: Hosts import `./hardware-configuration.nix` with relative paths
+- **Comments**: Document non-obvious configurations
+- **Git tracking**: Flakes only see git-tracked files, so `git add` new host or module files before building
+- **k3s integration (planned)**: Would be configured via NixOS modules, e.g. `services.k3s.enable = true;` and `services.k3s.role = "server";` or `"agent"`
+
 
 ### Kubernetes Manifests
 
@@ -175,12 +159,11 @@ argocd app get app-name                       # Check ArgoCD application status
 
 ### Lefthook Configuration
 
-- `lefthook.yaml` defines pre-commit hooks
-- Runs before every commit to catch issues early
+- `.lefthook.yaml` (repo root) defines pre-commit hooks
 - **Pre-commit checks:**
-  1. `betterleaks`: Scans for accidentally committed secrets
-  2. `yamllint`: Validates YAML syntax for all `.yaml` files
-- If checks fail, commit is blocked—fix issues and try again
+  1. `betterleaks`: scans staged changes for secrets
+  2. `nix-flake-check`: runs `nix flake check` in `nix/` when files there change
+- If checks fail, the commit is blocked; fix the issue and try again
 - To run hooks manually: `lefthook run pre-commit`
 
 ### Git Workflow
@@ -243,10 +226,12 @@ argocd app get app-name                       # Check ArgoCD application status
 When adding new servers, applications, or infrastructure:
 
 1. **For a new NixOS server:**
-   - Create `nix/servers/[servername]/configuration.nix`
-   - Include common modules from `nix/modules/`
-   - Configure k3s via NixOS modules
-   - Test flake: `nix flake check`
+   - Copy `nix/servers/arwen/` to `nix/servers/<host>/` and remove the example comments
+   - Generate `hardware-configuration.nix` on the machine, then `git add` the directory
+   - Set `networking.hostName` (the flake also sets it from the directory name)
+   - Add `nixpkgs.config.allowUnfree = true;` if the host installs unfree packages
+   - Validate: `cd nix && nix flake check`
+
 
 2. **For a new Kubernetes application:**
    - Create manifests in `kubernetes/clusters/[cluster]/applications/[appname]/`
@@ -274,9 +259,8 @@ When adding new servers, applications, or infrastructure:
 
 ```bash
 # NixOS
-nix flake update                              # Update inputs
-nix flake check                               # Validate flake configuration
-nixos-rebuild switch --flake .#[hostname]    # Apply config to a server
+nixos-rebuild switch --flake ./nix#[hostname]  # Apply config (run on the server, from a clone)
+nix flake update                              # Update inputs (run from nix/)
 
 # Kubernetes
 kubectl get applications -n argocd            # List ArgoCD applications
@@ -302,7 +286,7 @@ lefthook install                              # Install git hooks (run once)
 
 - **Secrets-first approach**: Always encrypt secrets with SOPS before committing. Never ask "should we encrypt this?"—always encrypt.
 - **GitOps mindset**: All changes should be git-based. If it's not in this repo, it's not deployed.
-- **Validate before suggesting**: Test YAML with `kubectl --dry-run=client`, Nix with `nix flake check`.
+- **Validate before suggesting**: Check Nix with `nix flake check` from `nix/`; Kubernetes manifests with `kubectl --dry-run=client` once they exist.
 - **Cross-server consistency**: Use NixOS modules to keep configurations consistent across servers.
 - **ArgoCD automation**: Remember that ArgoCD watches this repo—changes here trigger deployments.
 - **Lefthook is your friend**: Respect pre-commit hooks; they prevent secrets from leaking.
