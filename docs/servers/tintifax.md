@@ -236,6 +236,26 @@ for correct size, colour, and margins. `-m everywhere` requires an IPP device; i
 is **not** a driver for a classic `usb://` URI. Only select duplex or other
 capabilities actually reported by this device.
 
+For the Epson ET-2920 Series USB device observed on tintifax, discovery reported
+port `60000` and resource path `ipp/print`. Run this on **tintifax** to create the
+shared queue:
+
+```bash
+sudo lpadmin \
+  -p Epson_ET_2925 \
+  -E \
+  -v ipp://localhost:60000/ipp/print \
+  -m everywhere \
+  -o printer-is-shared=true
+```
+
+Recheck discovery before reusing this command if the proxy endpoint changes.
+Automatically discovered `implicitclass://` queues may have `Shared No`; they
+are not a replacement for this explicitly shared queue. The ipp-usb advertisement
+on loopback port `60000` is intentionally local; LAN clients use the CUPS queue on
+port `631`. Until DNS resolves the server hostname, use
+`ipp://10.25.1.252:631/printers/Epson_ET_2925` on clients.
+
 The queue is deliberately created imperatively after discovering the hardware.
 CUPS retains it under `/var/lib/cups`; it is not recreated by the service module.
 After validation, record its device URI and driver here, or manage the observed
