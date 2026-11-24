@@ -5,11 +5,12 @@
   services.printing = {
     enable = true;
     startWhenNeeded = false;
-    listenAddresses = [ "127.0.0.1:631" "10.25.1.252:631" ];
+    # Bind even when the LAN address is not available yet at boot.
+    listenAddresses = [ "0.0.0.0:631" ];
     allowFrom = [ "localhost" "10.25.1.0/24" ];
     browsing = true;
     defaultShared = true;
-    webInterface = false;
+    webInterface = true;
     openFirewall = false;
   };
 

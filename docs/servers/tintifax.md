@@ -26,6 +26,7 @@ is not yet confirmed.
 | Evaluated host platform | `aarch64-linux` |
 | Shared print queue | `Epson_ET_2925` |
 | Client print URI | `ipp://tintifax.pertl.dev:631/printers/Epson_ET_2925` |
+| CUPS web UI | `http://tintifax.pertl.dev:631` |
 | Scan UI | `http://tintifax.pertl.dev:8080` |
 
 DNS must resolve the hostname to the address above; use `10.25.1.252` if it does
@@ -74,8 +75,14 @@ restrictions at the router if untrusted networks can reach it.
   firewall opening, and use `ssh -L 8080:127.0.0.1:8080 roock@tintifax.pertl.dev`.
   Open `http://localhost:8080` locally. An authenticated HTTPS proxy is another
   option, but is not configured by this guide.
-- CUPS administration uses local `sudo lpadmin`; its web UI is disabled. Clients
-  print without individual authentication, restricted by the LAN/CUPS ACLs.
+- The CUPS web UI is enabled at `http://tintifax.pertl.dev:631`, restricted by
+  the LAN/CUPS ACLs. Administrative changes require a CUPS-authorized system
+  account (for example, a member of `wheel` or `lpadmin`); local `sudo lpadmin`
+  remains available. Clients print without individual authentication.
+- CUPS listens on all IPv4 addresses (`0.0.0.0:631`) so it can start before
+  Ethernet has its LAN address. LAN access is restricted by the `end0` firewall
+  rules and CUPS ACL for `10.25.1.0/24`; review exposure if other interfaces or
+  firewall rules are added. This does not enable an IPv6 listener.
 - Avahi reflection between networks is disabled. mDNS discovery is link-local;
   routed clients should use the explicit print URI and scan URL.
 - Avahi advertises the CUPS printer. It does **not** make a raw SANE USB scanner
@@ -99,11 +106,12 @@ The configuration is shown below for reference:
   services.printing = {
     enable = true;
     startWhenNeeded = false;
-    listenAddresses = [ "127.0.0.1:631" "10.25.1.252:631" ];
+    # Bind even when the LAN address is not available yet at boot.
+    listenAddresses = [ "0.0.0.0:631" ];
     allowFrom = [ "localhost" "10.25.1.0/24" ];
     browsing = true;
     defaultShared = true;
-    webInterface = false;
+    webInterface = true;
     openFirewall = false;
   };
 
@@ -326,7 +334,8 @@ Before declaring the server ready:
 - [ ] Print a PDF from tintifax and from a separate LAN client.
 - [ ] Confirm the shared queue is advertised on `end0` with `avahi-browse -rt _ipp._tcp`.
 - [ ] Complete an actual scan as `scanservjs`, then preview/scan/download via UI.
-- [ ] Check `sudo ss -lntup`: CUPS/scanservjs use the intended addresses, ipp-usb
+- [ ] Check `sudo ss -lntup`: CUPS listens on `0.0.0.0:631`, scanservjs on
+      `10.25.1.252:8080`, ipp-usb
       stays on loopback, and TCP 6566 is not listening.
 - [ ] Confirm guest/untrusted networks cannot reach ports 631 or 8080.
 - [ ] Reboot tintifax and reconnect/power-cycle the printer; repeat print and scan.
