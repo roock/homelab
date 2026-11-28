@@ -9,6 +9,11 @@ NixOS servers running k3s, with ArgoCD for GitOps deployments and SOPS for secre
 - `kubernetes/` - ArgoCD applications and manifests, organized by cluster.
 - `docs/` - setup and operation notes.
 
+## Server documentation
+
+- [tintifax: Epson ET-2925 USB print and scan server](docs/servers/tintifax.md) -
+  CUPS, Avahi, SANE, and scanservjs configuration, compatibility checks, and operations.
+
 ## Adding a server
 
 1. Copy `nix/servers/arwen/` to `nix/servers/<hostname>/`.

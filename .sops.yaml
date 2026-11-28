@@ -1,0 +1,12 @@
+keys:
+  - &administrator D8A7177D498A7FFB5BD89F01DA13AB53FDB20838
+  # Derived from tintifax's supplied SSH Ed25519 host public key.
+  - &tintifax age1w0wtm3c96xnqd766hxu8z6aca647l5zvg2nch6ex3vjt3scu09rq8mjgfj
+
+creation_rules:
+  - path_regex: secrets/tintifax\.yaml$
+    key_groups:
+      - pgp:
+          - *administrator
+        age:
+          - *tintifax

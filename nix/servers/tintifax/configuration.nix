@@ -8,6 +8,8 @@
   imports =
     [ # Include the results of the hardware scan.
       ./hardware-configuration.nix
+      ./print-scan.nix
+      ./tls.nix
     ];
 
   # Use the extlinux boot loader. (NixOS wants to enable GRUB by default)
@@ -16,7 +18,7 @@
   boot.loader.generic-extlinux-compatible.enable = true;
 
   networking.hostName = "tintifax"; # Define your hostname.
-  networking.domain = "pertl.dev";
+  networking.domain = "pertl.cloud";
   networking.wireless.enable = false;  # Disabes wireless support via wpa_supplicant.
   networking.interfaces.end0.ipv4.addresses = [ {
 	  address = "10.25.1.252";
@@ -53,9 +55,6 @@
   # Configure keymap in X11
   # services.xserver.xkb.layout = "us";
   # services.xserver.xkb.options = "eurosign:e,caps:escape";
-
-  # Enable CUPS to print documents.
-  # services.printing.enable = true;
 
   # Enable sound.
   # services.pulseaudio.enable = true;
@@ -133,4 +132,3 @@
   system.stateVersion = "26.05"; # Did you read the comment?
 
 }
-
