@@ -1,5 +1,5 @@
 # Settings shared by every server in this repository.
-{ config, pkgs, ... }:
+{ config, unstable, pkgs, ... }:
 
 {
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
@@ -63,7 +63,7 @@
     packages = with pkgs; [
       bat
       glab
-      github-copilot-cli
+      unstable.github-copilot-cli
       betterleaks
       inxi
       ipcalc
