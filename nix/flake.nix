@@ -2,10 +2,11 @@
   description = "Homelab NixOS server configurations";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     home-manager = {
       # Match the Home Manager branch to the Nixpkgs branch above.
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     sops-nix = {
@@ -14,9 +15,14 @@
     };
   };
 
-  outputs = { self, nixpkgs, home-manager, sops-nix, ... }:
+  outputs = { self, nixpkgs, nixpkgs-unstable, home-manager, sops-nix, ... }:
     let
       system = "x86_64-linux";
+
+      unstable = import nixpkgs-unstable {
+        inherit system;
+        config.allowUnfree = true;
+      };
 
       # Every directory under servers/ that contains a configuration.nix is a host.
       serverNames = builtins.attrNames (
@@ -27,7 +33,7 @@
 
       mkServer = name: nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit self; };
+        specialArgs = { inherit self unstable ; };
         modules = [
           home-manager.nixosModules.home-manager
           ./modules/common.nix
