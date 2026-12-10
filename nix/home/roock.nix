@@ -20,6 +20,9 @@ in
     enable = true;
     settings.user.email = "roman.pertl@a1.at";
     settings.user.name = "Roman Pertl";
+    signing.key = "D8A7177D498A7FFB5BD89F01DA13AB53FDB20838";
+    signing.format = "openpgp";
+    signing.signByDefault = true;
     ignores = [
       "*~"
       "*.swp"
