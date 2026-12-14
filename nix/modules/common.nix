@@ -39,6 +39,7 @@
     git
     gnupg
     htop
+    jq
     lm_sensors
     nvd
     niv
